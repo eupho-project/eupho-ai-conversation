@@ -4,36 +4,48 @@ import asyncio
 import hashlib
 import json
 import os
+import signal
 import socket
 import sys
+import tomllib
 import unittest
 from array import array
+from contextlib import suppress
 
 from processor import DESCRIPTION, records
 from tests.support import ACK, RAW, ROOT, request
 
 ENTRY = [sys.executable, "-IB", "main.py"]
+VERSION = tomllib.loads((ROOT / "package.toml").read_text())["modules"][0]["version"]
 
 
 class WireTest(unittest.IsolatedAsyncioTestCase):
     async def test_turn(self):
-        async with asyncio.timeout(10):
+        await self.run_turn(ENTRY, ROOT, None, 10)
+
+    async def run_turn(self, entry, directory, env, timeout):
+        async with asyncio.timeout(timeout):
             parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
             with parent, child:
                 proc = await asyncio.create_subprocess_exec(
-                    *ENTRY,
-                    cwd=ROOT,
+                    *entry,
+                    cwd=directory,
+                    env=env,
+                    start_new_session=True,
                     pass_fds=(child.fileno(),),
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE if env is None else None,
                 )
                 try:
                     await self.exchange(proc, parent, child.fileno())
                     self.assertEqual(await proc.wait(), 0)
                 finally:
                     if proc.returncode is None:
-                        proc.kill()
+                        # This subprocess owns a session. Terminate the startup
+                        # shell and any installer it is currently waiting for.
+                        with suppress(ProcessLookupError):
+                            os.killpg(proc.pid, signal.SIGKILL)
                         await proc.wait()
                     proc.stdin.close()
 
@@ -55,7 +67,7 @@ class WireTest(unittest.IsolatedAsyncioTestCase):
             method="tenon.initialize",
             params={
                 "protocol": "1.0",
-                "module": {"id": "eupho.ai_conversation.messages", "version": "0.1.0"},
+                "module": {"id": "eupho.ai_conversation.messages", "version": VERSION},
                 "instance": "synthetic-processor",
                 "resources": {},
                 "config": {},

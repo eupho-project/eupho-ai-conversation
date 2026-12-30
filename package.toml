@@ -3,21 +3,26 @@ manifest_version = 1
 [package]
 namespace = "eupho"
 id = "ai_conversation"
-version = "0.1.0"
+version = "0.1.1"
 files = [
     "launch", "main.py", "processor.py", "acf.py", "turn.schema.json",
-    "pyproject.toml", "uv.lock", ".python-version",
+    "pyproject.toml", "uv.lock", ".python-version", "LICENSE",
+    "vendor/LICENSE-APACHE", "vendor/LICENSE-MIT", "vendor/README.md",
+    "vendor/aarch64.archive.sha256", "vendor/aarch64.binary.sha256",
+    "vendor/x86_64.archive.sha256", "vendor/x86_64.binary.sha256",
+    "vendor/uv-aarch64-unknown-linux-musl.tar.gz",
+    "vendor/uv-x86_64-unknown-linux-musl.tar.gz",
 ]
 
 [[modules]]
 id = "messages"
 name = "AI 对话记录"
 description = "从一轮 AI 对话原件提取用户和助手的可见消息，保留附件引用，不读附件、不调用模型。"
-version = "0.1.0"
+version = "0.1.1"
 protocol = "1.0"
 pipe = true
 command = ["./launch"]
-startup_timeout_ms = 300000
+startup_timeout_ms = 600000
 
 [modules.provides]
 "eupho.processor" = ["2.0"]
