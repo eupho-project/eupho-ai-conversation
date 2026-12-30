@@ -29,8 +29,10 @@
 
 清单见 [package.toml](package.toml)。基线为 [Eupho Server ba2eef7](https://github.com/eupho-project/eupho-server/tree/ba2eef7ccc580b173d828a141e44458f64294866)：[Processor 2.0](https://github.com/eupho-project/eupho-server/blob/ba2eef7ccc580b173d828a141e44458f64294866/docs/protocol/processor.md)、[Task Context 最低 4.0，基线绑定 4.1](https://github.com/eupho-project/eupho-server/blob/ba2eef7ccc580b173d828a141e44458f64294866/docs/protocol/task-context.md)。使用同修订锁定的 [Tenon SDK b2a6767](https://github.com/eupho-project/tenon-host/tree/b2a6767ccabf648ef1b9d20d6e86dabde135858a/sdk/python)，非本机旧版 Tenon。参考 [包模板 dev](https://github.com/eupho-project/eupho-package-template/tree/66a94302d7951329c96502116b35cbe3f66f01cb) 和 [位置处理器 main](https://github.com/eupho-project/eupho-location/tree/cee6ddde9c1810ab68d5b482c1ea19566fed4e3d)（查阅时后者无 `dev`）。
 
-- Linux、Bash、`flock`、`/proc`、Git、Python 3.14.8、`uv`（验证版本 0.13.6，须在 `/usr/local/bin`、`/usr/bin` 或 `/bin` 中，不再打包一套 uv 二进制）。依赖固定于 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock)。
-- 管理员须先为模块准备独占的绝对路径 `TENON_MODULE_CACHE`，在只读包根执行 `./launch --prewarm` 准备依赖，首次无缓存时需有权读取 GitHub 和 PyPI 或相应镜像。正常由宿主调用 `./launch`，仅离线同步锁定环境，缺少依赖直接失败。预热进程不读取协议 stdin、不向 stdout 输出，也不继承 Pipe 交付套接字。
+- 从 **0.1.1** 起支持 Linux x86_64 / aarch64，要求 Bash、`/proc`、`flock`、GNU 常用工具、tar、gzip 和 Git。部署机**无需预装 uv 或 Python**。只读包自带 [uv 0.13.6 双架构归档及许可证](vendor/README.md)，依赖固定于 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock)。服务、授权、格式和输出语义与 0.1.0 一致。
+- Tenon 提供模块独占的 `TENON_MODULE_CACHE`。每次准备持锁检查缓存的 uv；缺少或损坏时核验归档，单独提取并校验程序，原子替换。启动器优先离线同步，必要时联网自动准备模块私有的 CPython 3.14.8 与锁定依赖，不借用其他模块的环境。准备进程不读取协议 stdin、不向 stdout 输出，也不继承 Pipe 交付套接字。
+- 首次空缓存启动需能获取 GitHub 发布附件、Tenon SDK Git 修订及 PyPI 依赖。慢网或正式升级前可在核验过的只读候选包根，以宿主运行账号执行 `TENON_MODULE_CACHE="$ROOT/cache/eupho.ai_conversation.messages" ./launch --prewarm`（`ROOT` 须为已确认的 Tenon 运行根绝对路径，模块缓存已建立）。这不是启用前的必做步骤。可用同样命令加 `UV_OFFLINE=1` 核对离线复用；线上宿主限时 600 秒，代理策略由宿主决定。
+- 若出现 `broken pipe`，先看模块缓存内 `prepare.status`。`failed uv-archive` / `failed uv-binary` 表示归档或程序验证、解包出错；`failed dependencies` 检查网络、磁盘和锁定依赖。状态仅记录准备阶段和退出码；`prepared` 不表示 Tenon 握手成功，请另看控制台 `status --verbose`。未生成状态时先核对启动器执行权限和缓存目录。升级后如待验证，不要强制替换文件或重写宿主状态，按 [Tenon 部署说明](https://eupho-project.github.io/docs/tenon/dev/delivery.html) 处理。
 - 需 Tenon 两向服务许可、当前 Core 反向绑定、Core 准入和用户明确原件范围授权。仅首次收件时具备资格才自动派单；不靠重传恢复用户已删改的记录。
 - [main.py](main.py) 单槽接手，确认 `start` 回执送出后才工作。非空受支持原件用 `receive` Pipe 单次 `open`，每次读限 5 秒，核对大小和 EOF，按实收字节计算 SHA-256；串行等待每条 `emit` 的明确回执，最后 `complete`。不支持的输入、格式/时间错误、超限分别用静态原因 `invalid-input`、`input-too-large` 或 `output-too-large` 打回；读取或提交失败使用 `fail`，终态回执不明不补发。换绑或停止时关闭端点、不转交旧句柄。没有部分成功或跨任务补算。
 
@@ -43,7 +45,9 @@ uv sync --locked --no-dev --no-install-project  # 仅首次准备依赖，可能
 uv run --offline --no-sync python -B -m unittest discover -v
 ```
 
-默认套件含纯映射、限额、失败注入及真实 Python SDK 子进程测试：[test_wire.py](tests/test_wire.py) 通过本地 stdio、Unix socketpair 和 SCM_RIGHTS 模拟宿主与 Core，走握手、Pipe 交付、原件读取、回调和关闭。未连接实际服务。
+另外，CI 用 `uv run --offline --no-sync python -B -m unittest tests.check_bootstrap -v` 触发[真实冷启动验收](tests/check_bootstrap.py)。这里的 `--offline` 仅限外层测试运行器，启动器子进程使用空缓存和独立环境，**首次会联网**，直接通过 `./launch` 跑完一次 SDK 任务，再破坏测试缓存中的 uv，断网模式下验证自修复、第二次任务与预热。使用临时只读交付目录，绝不指定实际模块缓存。
+
+默认套件含归档摘要、损坏拒绝、纯映射、限额、失败注入及真实 Python SDK 子进程测试：[test_wire.py](tests/test_wire.py) 通过本地 stdio、Unix socketpair 和 SCM_RIGHTS 模拟宿主与 Core，走握手、Pipe 交付、原件读取、回调和关闭。未连接实际服务。
 
 另可用固定修订的 Core 源码和其独立依赖环境（另含 `jsonschema==4.25.1`）验证真实描述解析、暂存及二次渲染，不启动数据库或模块服务。此项是可选开发检查，生产包不依赖 Core 私有实现：
 
