@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.6'
+          enable-cache: false
+      - name: Fetch public format source for byte-for-byte verification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eupho-project/eupho-formats
+          ref: 62b4542c866ee1d9889b1f0acf6e97bfbc4c8838
+          path: .upstream-formats
+          persist-credentials: false
+      - name: Check locked dependencies, module and SDK fixtures
+        env:
+          FORMATS_REPO: ${{ github.workspace }}/.upstream-formats
+        run: |
+          bash -n launch
+          uv sync --locked --no-dev --no-install-project --python 3.14.8
+          .venv/bin/python -B -m unittest discover -v
+          uvx ruff@0.17.8 check --extend-exclude .upstream-formats .
+          uvx ruff@0.17.8 format --check --extend-exclude .upstream-formats .
