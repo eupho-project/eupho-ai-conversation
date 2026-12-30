@@ -1,0 +1,18 @@
+{
+  "repository": "eupho-project/eupho-formats",
+  "commit": "62b4542c866ee1d9889b1f0acf6e97bfbc4c8838",
+  "files": {
+    "acf.py": {
+      "path": "validators/python/acf.py",
+      "sha256": "b194290c79b755c1febbc23bf915297321032b7fbb5ff9eeca320aec385e724e"
+    },
+    "turn.schema.json": {
+      "path": "schemas/ai-conversation/v1/turn.schema.json",
+      "sha256": "94f26ba0feab02f29df2bbedf6e47c8fa23e0c01d41dee50fb60f8810b7efd42"
+    },
+    "examples/turn.json": {
+      "path": "examples/ai-conversation/v1/turn.json",
+      "sha256": "7b2d20ec36d39b9881ffb0e64e3ee68fa6025abe2e8c115a44512cb20989f0e8"
+    }
+  }
+}

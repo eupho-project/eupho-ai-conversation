@@ -1,0 +1,23 @@
+#!/bin/bash
+# Run from Tenon's read-only package root. Never let uv inherit stdin or Pipe delivery.
+set -euo pipefail
+umask 077
+export PATH=/usr/local/bin:/usr/bin:/bin
+case "$#:${1-}" in 0:|1:--prewarm) ;; *) exit 2 ;; esac
+cache=${TENON_MODULE_CACHE:?private module cache required}
+[[ $cache = /* && -d $cache && ! -L $cache ]] || exit 2
+export HOME="$cache/home" UV_PROJECT_ENVIRONMENT="$cache/venv" UV_CACHE_DIR="$cache/uv-cache"
+export UV_PYTHON_INSTALL_DIR="$cache/python" UV_NO_PROGRESS=1 GIT_TERMINAL_PROMPT=0
+(
+    for path in /proc/self/fd/*; do
+        fd=${path##*/}
+        if [[ $fd -gt 2 && -S $path ]]; then exec {fd}>&-; fi
+    done
+    exec 9>"$cache/prepare.lock"
+    flock -x 9
+    mkdir -p "$HOME"
+    if [[ $# = 0 ]]; then export UV_OFFLINE=1; fi
+    uv sync --locked --no-dev --no-install-project --python 3.14.8
+) </dev/null >&2
+[[ $# = 0 ]] || exit 0
+exec "$UV_PROJECT_ENVIRONMENT/bin/python" -IB main.py
