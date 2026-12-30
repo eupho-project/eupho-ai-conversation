@@ -56,3 +56,7 @@ PYTHONPATH="$CORE_SOURCE" "$CORE_PYTHON" -B -m tests.check_core -v
 ## 同步上游格式
 
 默认测试会自动核对副本摘要。在已取回固定修订的环境，运行 `FORMATS_REPO=/path/to/eupho-formats python3 -B -m unittest tests.test_formats -v`，同时与指定提交中的 Git 对象逐字节比较。更新时在一个 PR 中一起更新清单修订、三份副本和各自的摘要，运行两边的合成测试；不要只改本地校验器或从浮动分支取文件。新格式先审查兼容性再修改处理器声明。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)。第三方依赖适用各自的许可。
